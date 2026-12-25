@@ -192,6 +192,24 @@ def download_us(codes, start):
     return prices
 
 
+def align_dates(prices):
+    """대다수 종목이 가진 마지막 거래일을 기준일로 삼는다.
+    일부 종목에만 새 날짜가 붙어도 나머지가 통째로 제외되지 않게 함."""
+    if not KR:      # 해외: 거래량이 비어 있는 끝부분 봉은 미완성 자료로 보고 제거
+        cleaned = {}
+        for c, d in prices.items():
+            valid = np.flatnonzero((d["Volume"] > 0).to_numpy())
+            if len(valid):
+                cleaned[c] = d.iloc[:valid[-1] + 1]
+        prices = cleaned
+    counts = pd.Series([d.index[-1] for d in prices.values()]).value_counts()
+    base = counts.index[0]
+    spread = " / ".join(f"{day:%m-%d} {n}종목" for day, n in counts.head(3).items())
+    print(f"마지막 시세 날짜 분포: {spread}")
+    prices = {c: d[d.index <= base] for c, d in prices.items()}
+    return {c: d for c, d in prices.items() if len(d)}, base, spread
+
+
 # ───────── 지표와 조건 ─────────
 def mid(df, n):
     return (df["High"].rolling(n).max() + df["Low"].rolling(n).min()) / 2
@@ -440,7 +458,8 @@ def screen():
     # 절반 가까이 못 받았으면 잘못된 결과를 올리지 않고 중단
     if failed > len(universe) * 0.3:
         sys.exit(f"수신 실패가 너무 많습니다 ({failed}/{len(universe)}): {LAST_ERROR}")
-    base_date = max(d.index[-1] for d in prices.values())
+    prices, base_date, spread = align_dates(prices)
+    note += f" · 수신 날짜 분포: {spread}"
 
     rows, halted, short, checked = [], 0, 0, 0
     for u in universe.itertuples():
