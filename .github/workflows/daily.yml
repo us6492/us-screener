@@ -1,0 +1,30 @@
+name: daily-us
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"   # 한국시간 화~토 07:30 (미국 장 마감 후)
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -U yfinance pandas
+      - run: python stock_screener.py
+        env:
+          MARKET: US
+      - run: cp -r screener_result/web site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
